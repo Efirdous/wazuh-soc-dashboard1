@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>SOC_OS — Security Operations Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#070B14;--bgCard:#0D1526;--bgCardAlt:#111B30;
+  --border:#1A2A4A;--accent:#00D4FF;--accentGlow:rgba(0,212,255,0.15);
+  --red:#FF3860;--redGlow:rgba(255,56,96,0.15);
+  --yellow:#FFD060;--green:#00E5A0;--greenGlow:rgba(0,229,160,0.12);
+  --purple:#9B6DFF;--muted:#3A5070;--text:#C8D8F0;--textDim:#5A7A9A;
+  --font:'JetBrains Mono','Fira Code',monospace;
+}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;display:flex;overflow:hidden}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* SIDEBAR */
+#sidebar{width:220px;min-width:220px;background:var(--bgCard);border-right:1px solid var(--border);display:flex;flex-direction:column;position:relative;z-index:10}
+.sidebar-logo{padding:24px 20px 20px;border-bottom:1px solid var(--border)}
+.logo-title{font-family:'Orbitron',sans-serif;font-size:14px;font-weight:900;color:var(--accent);letter-spacing:2px;text-shadow:0 0 20px var(--accent)}
+.logo-sub{font-size:9px;color:var(--textDim);letter-spacing:3px;margin-top:2px}
+.sidebar-status{padding:12px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.pulse-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite;flex-shrink:0}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(1.3)}}
+.status-text{font-size:10px;color:var(--green);letter-spacing:1px}
+.sidebar-nav{padding:16px 0;flex:1}
+.nav-label{padding:6px 20px 4px;font-size:9px;color:var(--muted);letter-spacing:3px;text-transform:uppercase}
+.nav-item{padding:10px 20px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:11px;color:var(--textDim);transition:all .2s;border-left:2px solid transparent}
+.nav-item:hover{color:var(--text);background:var(--accentGlow)}
+.nav-item.active{color:var(--accent);border-left-color:var(--accent);background:var(--accentGlow)}
+.nav-badge{margin-left:auto;background:var(--red);color:#fff;font-size:9px;padding:1px 5px;border-radius:8px;font-weight:700}
+.sidebar-footer{padding:16px 20px;border-top:1px solid var(--border);font-size:9px;color:var(--muted);letter-spacing:1px}
+
+/* MAIN */
+#main{flex:1;overflow-y:auto;display:flex;flex-direction:column}
+#topbar{padding:14px 24px;border-bottom:1px solid var(--border);background:var(--bgCard);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:5}
+.topbar-title{font-family:'Orbitron',sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;color:var(--text)}
+.topbar-right{display:flex;align-items:center;gap:16px}
+.topbar-time{font-size:11px;color:var(--textDim);letter-spacing:1px}
+.threat-level{padding:4px 12px;border:1px solid var(--red);color:var(--red);font-size:10px;letter-spacing:2px;animation:blink 2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* CONTENT */
+#content{padding:20px 24px;display:flex;flex-direction:column;gap:20px;flex:1}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi-card{background:var(--bgCard);border:1px solid var(--border);padding:16px;position:relative;overflow:hidden;transition:border-color .3s}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kpi-accent)}
+.kpi-label{font-size:9px;color:var(--textDim);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px}
+.kpi-value{font-family:'Orbitron',sans-serif;font-size:26px;font-weight:700;color:var(--kpi-accent);line-height:1}
+.kpi-sub{font-size:9px;color:var(--textDim);margin-top:6px}
+.kpi-delta{font-size:10px;margin-top:4px;color:var(--kpi-accent)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.grid-3{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+.card{background:var(--bgCard);border:1px solid var(--border);display:flex;flex-direction:column}
+.card-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.card-title{font-size:11px;letter-spacing:2px;color:var(--text);text-transform:uppercase}
+.card-badge{font-size:9px;padding:2px 8px;border:1px solid;letter-spacing:1px}
+.card-body{padding:16px;flex:1}
+
+/* ALERTS */
+.alert-col-headers{display:grid;grid-template-columns:70px 1fr 110px 60px 50px;gap:8px;padding:8px 16px;font-size:9px;color:var(--muted);border-bottom:1px solid var(--border);letter-spacing:1px}
+#alerts-list{display:flex;flex-direction:column;gap:1px;max-height:360px;overflow-y:auto}
+.alert-row{padding:10px 16px;display:grid;grid-template-columns:70px 1fr 110px 60px 50px;gap:8px;align-items:center;cursor:pointer;transition:background .15s;border-left:2px solid transparent;font-size:10px;background:var(--bgCard)}
+.alert-row:hover{background:var(--bgCardAlt)}
+.alert-row.selected{background:var(--bgCardAlt);border-left-color:var(--accent)}
+.alert-row.real-log{border-left-color:rgba(0,212,255,0.4)}
+.alert-row.new-alert{animation:slideIn .3s ease}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:translateX(0)}}
+.sev-badge{padding:2px 6px;font-size:8px;font-weight:700;letter-spacing:1px;border:1px solid;text-align:center}
+.alert-dim{color:var(--textDim);font-size:9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alert-desc{color:var(--text);font-weight:500;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alert-src{font-size:9px;color:var(--accent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* DETAIL PANEL */
+#detail-panel{background:var(--bgCardAlt);border:1px solid var(--border);padding:20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;max-height:580px}
+#detail-empty{display:flex;align-items:center;justify-content:center;flex:1;min-height:300px;background:var(--bgCardAlt);border:1px solid var(--border)}
+.detail-header{display:flex;align-items:center;justify-content:space-between}
+.detail-title{font-family:'Orbitron',sans-serif;font-size:13px;color:var(--accent)}
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.detail-field{display:flex;flex-direction:column;gap:3px}
+.detail-field-label{font-size:8px;color:var(--muted);letter-spacing:2px;text-transform:uppercase}
+.detail-field-value{font-size:10px;color:var(--text);word-break:break-all}
+.detail-raw{background:var(--bg);padding:12px;font-size:9px;color:var(--green);border:1px solid var(--border);overflow-x:auto;white-space:pre-wrap;word-break:break-all;line-height:1.6;max-height:140px;overflow-y:auto}
+.detail-fulllog{background:var(--bg);padding:12px;font-size:9px;color:var(--text);border:1px solid var(--border);white-space:pre-wrap;word-break:break-all;line-height:1.6}
+.mitre-block{background:var(--bg);border:1px solid rgba(155,109,255,0.25);padding:10px 12px}
+.mitre-label{font-size:8px;color:var(--purple);letter-spacing:2px;margin-bottom:6px}
+.mitre-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mitre-key{font-size:8px;color:var(--muted);letter-spacing:1px}
+.mitre-val{font-size:10px;color:var(--purple);margin-top:2px}
+.compliance-block{background:var(--bg);border:1px solid rgba(0,212,255,0.12);padding:10px 12px}
+.compliance-label{font-size:8px;color:var(--accent);letter-spacing:2px;margin-bottom:6px}
+.compliance-tags{display:flex;flex-wrap:wrap;gap:6px}
+.comp-tag{font-size:9px;padding:2px 7px;background:var(--accentGlow);border:1px solid var(--border);color:var(--textDim)}
+.comp-tag span{color:var(--accent)}
+.action-btn{padding:8px 16px;background:transparent;border:1px solid;font-family:var(--font);font-size:10px;letter-spacing:1px;cursor:pointer;transition:all .2s;text-transform:uppercase}
+.action-btn:hover{filter:brightness(1.4)}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+
+/* INCIDENTS TABLE */
+#incidents-table{width:100%;border-collapse:collapse;font-size:10px;font-family:var(--font)}
+#incidents-table th{padding:8px 14px;text-align:left;font-size:8px;color:var(--muted);letter-spacing:2px;font-weight:500;white-space:nowrap;border-bottom:1px solid var(--border)}
+#incidents-table td{padding:9px 14px;border-bottom:1px solid rgba(26,42,74,0.4)}
+#incidents-table tbody tr{cursor:pointer;transition:background .15s}
+#incidents-table tbody tr:hover{background:var(--accentGlow)}
+.level-badge{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;font-size:9px;font-weight:700;border:1px solid}
+.group-tag{font-size:8px;padding:1px 5px;background:var(--bgCardAlt);border:1px solid var(--border);color:var(--textDim);white-space:nowrap;display:inline-block;margin:1px}
+
+/* ENDPOINTS */
+.endpoint-list{display:flex;flex-direction:column;gap:8px;padding:16px}
+.endpoint-row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--bg);border:1px solid var(--border);font-size:10px}
+.ep-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.ep-name{flex:1;color:var(--text)}
+.ep-meta{color:var(--textDim);font-size:9px}
+.ep-badge{font-size:8px;padding:2px 6px;letter-spacing:1px;font-weight:700;border:1px solid}
+
+/* CHARTS */
+.chart-legend{display:flex;gap:12px;font-size:9px}
+.pie-wrapper{display:flex;gap:16px;align-items:center}
+.pie-legend{display:flex;flex-direction:column;gap:6px;flex:1}
+.pie-legend-item{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--textDim)}
+.pie-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.pie-val{margin-left:auto;color:var(--text);font-weight:600}
+
+/* NETWORK SVG */
+.network-svg{width:100%;height:260px}
+.net-legend{display:flex;gap:16px;margin-top:4px;justify-content:center}
+.net-legend-item{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--textDim)}
+.net-dot{width:6px;height:6px;border-radius:50%}
+
+/* SECTION LABELS */
+.section-label{font-size:9px;color:var(--muted);letter-spacing:2px;margin-bottom:6px;text-transform:uppercase}
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-title">SOC_OS</div>
+    <div class="logo-sub">SECURITY OPERATIONS</div>
+  </div>
+  <div class="sidebar-status">
+    <div class="pulse-dot"></div>
+    <div class="status-text">SYSTEMS NOMINAL</div>
+  </div>
+  <div class="sidebar-nav">
+    <div class="nav-label">NAVIGATION</div>
+    <div class="nav-item active" data-nav="overview"><span>⬡</span><span>OVERVIEW</span></div>
+    <div class="nav-item" data-nav="incidents"><span>⚠</span><span>INCIDENTS</span><span class="nav-badge" id="crit-badge">0</span></div>
+    <div class="nav-item" data-nav="network"><span>◈</span><span>NETWORK MAP</span></div>
+    <div class="nav-item" data-nav="endpoints"><span>⬢</span><span>ENDPOINTS</span></div>
+    <div class="nav-item" data-nav="rules"><span>≡</span><span>RULE SETS</span></div>
+  </div>
+  <div class="sidebar-footer">
+    <div>WAZUH v4.7.2</div>
+    <div style="margin-top:4px">SESSION: ANALYST-01</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div id="main">
+  <!-- TOPBAR -->
+  <div id="topbar">
+    <div class="topbar-title">SECURITY OVERVIEW</div>
+    <div class="topbar-right">
+      <div class="topbar-time" id="clock">--:--:--</div>
+      <div class="threat-level">THREAT: HIGH</div>
+    </div>
+  </div>
+
+  <!-- CONTENT -->
+  <div id="content">
+
+    <!-- KPI CARDS -->
+    <div class="kpi-row">
+      <div class="kpi-card" style="--kpi-accent:#FF3860">
+        <div class="kpi-label">Active Alerts</div>
+        <div class="kpi-value" id="kpi-alerts">4</div>
+        <div class="kpi-sub" id="kpi-alerts-sub">0 critical</div>
+        <div class="kpi-delta">4 real logs</div>
+      </div>
+      <div class="kpi-card" style="--kpi-accent:#00D4FF">
+        <div class="kpi-label">Events / Min</div>
+        <div class="kpi-value">1,847</div>
+        <div class="kpi-sub">4 real events today</div>
+        <div class="kpi-delta">▲ nominal</div>
+      </div>
+      <div class="kpi-card" style="--kpi-accent:#FFD060">
+        <div class="kpi-label">Sudo Escalations</div>
+        <div class="kpi-value">2</div>
+        <div class="kpi-sub">eram → root</div>
+        <div class="kpi-delta">14:35 PKT</div>
+      </div>
+      <div class="kpi-card" style="--kpi-accent:#00E5A0">
+        <div class="kpi-label">Endpoint Agents</div>
+        <div class="kpi-value">5/6</div>
+        <div class="kpi-sub">1 inactive</div>
+        <div class="kpi-delta">eram-VirtualBox OK</div>
+      </div>
+    </div>
+
+    <!-- LIVE ALERTS + DETAIL -->
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">⚡ LIVE ALERTS FEED</div>
+          <div class="card-badge" style="border-color:#FF3860;color:#FF3860">LIVE</div>
+        </div>
+        <div class="alert-col-headers">
+          <span>SEVERITY</span><span>RULE DESCRIPTION</span><span>AGENT</span><span>RULE ID</span><span>TIME</span>
+        </div>
+        <div id="alerts-list"></div>
+      </div>
+      <div id="detail-empty">
+        <div style="text-align:center;color:var(--muted)">
+          <div style="font-size:28px;margin-bottom:12px;opacity:.3">◈</div>
+          <div style="font-size:10px;letter-spacing:2px">SELECT AN ALERT</div>
+          <div style="font-size:9px;margin-top:6px;color:var(--textDim)">Click any alert to view details</div>
+        </div>
+      </div>
+      <div id="detail-panel" style="display:none"></div>
+    </div>
+
+    <!-- RECENT INCIDENTS TABLE -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">📋 RECENT INCIDENTS — eram-VirtualBox</div>
+        <div style="font-size:9px;color:var(--textDim);letter-spacing:1px">SOURCE: wazuh-manager live export · 2026-02-22</div>
+      </div>
+      <div style="overflow-x:auto">
+        <table id="incidents-table">
+          <thead>
+            <tr><th>TIMESTAMP (PKT)</th><th>RULE ID</th><th>LVL</th><th>SEVERITY</th><th>DESCRIPTION</th><th>AGENT</th><th>DECODER</th><th>GROUPS</th></tr>
+          </thead>
+          <tbody id="incidents-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">ATTACKS BY TYPE — 24H</div>
+          <div class="chart-legend">
+            <span style="color:#FF3860">● Brute Force</span>
+            <span style="color:#9B6DFF">● SQLi</span>
+            <span style="color:#FFD060">● Phishing</span>
+          </div>
+        </div>
+        <div class="card-body"><canvas id="areaChart" height="160"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">THREAT DISTRIBUTION</div></div>
+        <div class="card-body">
+          <div class="pie-wrapper">
+            <canvas id="pieChart" width="140" height="140" style="flex-shrink:0"></canvas>
+            <div class="pie-legend" id="pie-legend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ENDPOINTS + NETWORK -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">WAZUH MANAGER & AGENTS</div>
+          <div class="card-badge" style="border-color:#00E5A0;color:#00E5A0">5/6 ONLINE</div>
+        </div>
+        <div class="endpoint-list" id="endpoint-list"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">NETWORK TOPOLOGY</div>
+          <div style="font-size:9px;color:var(--textDim);letter-spacing:1px">SIMPLIFIED VIEW</div>
+        </div>
+        <div class="card-body" style="padding:12px">
+          <svg class="network-svg" id="network-svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="net-legend">
+            <div class="net-legend-item"><div class="net-dot" style="background:#00E5A0"></div>Active</div>
+            <div class="net-legend-item"><div class="net-dot" style="background:#FF3860"></div>Alert</div>
+            <div class="net-legend-item"><div class="net-dot" style="background:#FFD060"></div>Warning</div>
+            <div class="net-legend-item"><div class="net-dot" style="background:#00D4FF"></div>Firewall</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════
+const C = {
+  bg:'#070B14',bgCard:'#0D1526',bgCardAlt:'#111B30',border:'#1A2A4A',
+  accent:'#00D4FF',accentGlow:'rgba(0,212,255,0.15)',
+  red:'#FF3860',yellow:'#FFD060',green:'#00E5A0',purple:'#9B6DFF',
+  muted:'#3A5070',text:'#C8D8F0',textDim:'#5A7A9A'
+};
+
+const REAL_LOGS = [
+  {timestamp:"2026-02-22T14:31:05.022+0500",rule:{level:3,description:"Wazuh server started.",id:"502"},agent:{id:"000",name:"eram-VirtualBox"},manager:{name:"eram-VirtualBox"},wazuh_id:"1771752665.0",full_log:"ossec: Manager started.",decoder:{name:"ossec"},location:"wazuh-monitord",groups:["ossec"],compliance:{pci_dss:"10.6.1",gdpr:"IV_35.7.d",hipaa:"164.312.b",nist:"AU.6"},mitre:null,data:null},
+  {timestamp:"2026-02-22T14:35:56.621+0500",rule:{level:3,description:"PAM: Login session opened.",id:"5501"},agent:{id:"000",name:"eram-VirtualBox"},manager:{name:"eram-VirtualBox"},wazuh_id:"1771752956.251",full_log:"Feb 22 09:35:56 eram-VirtualBox sudo[7968]: pam_unix(sudo:session): session opened for user root(uid=0) by eram(uid=1000)",decoder:{name:"pam"},location:"journald",groups:["pam","syslog","authentication_success"],compliance:{pci_dss:"10.2.5",gdpr:"IV_32.2",hipaa:"164.312.b",nist:"AU.14, AC.7"},mitre:{id:"T1078",tactic:"Defense Evasion, Persistence, Privilege Escalation, Initial Access",technique:"Valid Accounts"},data:{srcuser:"eram",dstuser:"root",uid:"1000"}},
+  {timestamp:"2026-02-22T14:35:56.614+0500",rule:{level:3,description:"Successful sudo to ROOT executed.",id:"5402"},agent:{id:"000",name:"eram-VirtualBox"},manager:{name:"eram-VirtualBox"},wazuh_id:"1771752956.686",full_log:"Feb 22 09:35:56 eram-VirtualBox sudo[7968]: eram : TTY=pts/0 ; PWD=/home/eram ; USER=root ; COMMAND=/usr/bin/systemctl status wazuh-manager",decoder:{name:"sudo"},location:"journald",groups:["syslog","sudo"],compliance:{pci_dss:"10.2.5, 10.2.2",gdpr:"IV_32.2",hipaa:"164.312.b",nist:"AU.14, AC.7, AC.6"},mitre:{id:"T1548.003",tactic:"Privilege Escalation, Defense Evasion",technique:"Sudo and Sudo Caching"},data:{srcuser:"eram",dstuser:"root",tty:"pts/0",pwd:"/home/eram",command:"/usr/bin/systemctl status wazuh-manager"}},
+  {timestamp:"2026-02-22T14:36:00.630+0500",rule:{level:3,description:"PAM: Login session closed.",id:"5502"},agent:{id:"000",name:"eram-VirtualBox"},manager:{name:"eram-VirtualBox"},wazuh_id:"1771752960.1237",full_log:"Feb 22 09:36:00 eram-VirtualBox sudo[7968]: pam_unix(sudo:session): session closed for user root",decoder:{name:"pam"},location:"journald",groups:["pam","syslog"],compliance:{pci_dss:"10.2.5",gdpr:"IV_32.2",hipaa:"164.312.b",nist:"AU.14, AC.7"},mitre:null,data:{dstuser:"root"}},
+];
+
+const ENDPOINTS = [
+  {name:"Wazuh Manager",status:"ACTIVE",version:"4.7.2",meta:"Active since 14:31 PKT"},
+  {name:"eram-VirtualBox (agent-000)",status:"ACTIVE",version:"4.x",meta:"14:36:00 PKT"},
+  {name:"agent-001 (web-srv)",status:"ACTIVE",version:"4.7.1",meta:"live"},
+  {name:"agent-002 (db-srv)",status:"ACTIVE",version:"4.7.1",meta:"live"},
+  {name:"agent-003 (win-ws)",status:"WARNING",version:"4.6.0",meta:"12s ago"},
+  {name:"agent-004 (dev-srv)",status:"INACTIVE",version:"4.5.2",meta:"2m ago"},
+];
+
+const NETWORK_NODES=[
+  {id:"fw",label:"Firewall",x:50,y:50,type:"fw"},
+  {id:"web",label:"Web Server",x:20,y:30,type:"server"},
+  {id:"db",label:"DB Server",x:80,y:30,type:"server",alert:true},
+  {id:"ws1",label:"WS-001",x:15,y:70,type:"endpoint"},
+  {id:"ws2",label:"WS-002",x:35,y:75,type:"endpoint"},
+  {id:"ws3",label:"WS-003",x:65,y:75,type:"endpoint",warn:true},
+  {id:"ext",label:"External",x:50,y:8,type:"external"},
+];
+const NETWORK_EDGES=[["ext","fw"],["fw","web"],["fw","db"],["web","ws1"],["web","ws2"],["db","ws3"],["fw","ws3"]];
+
+const ATTACK_DATA=[
+  {t:"00:00",bf:4,sq:2,ph:1},{t:"04:00",bf:7,sq:3,ph:2},{t:"08:00",bf:12,sq:8,ph:5},
+  {t:"12:00",bf:19,sq:14,ph:9},{t:"16:00",bf:15,sq:10,ph:7},{t:"20:00",bf:22,sq:16,ph:11},{t:"Now",bf:18,sq:12,ph:8}
+];
+const PIE_DATA=[
+  {name:"Brute Force",value:38,color:C.red},{name:"SQLi",value:24,color:C.purple},
+  {name:"Phishing",value:18,color:C.yellow},{name:"Port Scan",value:12,color:C.accent},{name:"Other",value:8,color:C.muted}
+];
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+function levelToSeverity(l){
+  if(l>=12)return"CRITICAL";if(l>=8)return"HIGH";if(l>=4)return"MEDIUM";return"LOW";
+}
+function sevColor(s){return{CRITICAL:C.red,HIGH:"#FF8C42",MEDIUM:C.yellow,LOW:C.green}[s]||C.muted;}
+function epStatusColor(s){return{ACTIVE:C.green,WARNING:C.yellow,INACTIVE:C.muted}[s]||C.muted;}
+function now(){return new Date().toLocaleTimeString("en-US",{hour12:false});}
+
+function logToAlert(log,idx){
+  const sev=levelToSeverity(log.rule.level);
+  const ts=new Date(log.timestamp);
+  return{
+    id:idx+1,type:log.rule.description,severity:sev,
+    src:log.data&&log.data.srcuser?`user:${log.data.srcuser}`:log.agent.name,
+    dst:log.data&&log.data.dstuser?`user:${log.data.dstuser}`:log.manager.name,
+    time:ts.toLocaleTimeString("en-US",{hour12:false}),
+    timestamp:log.timestamp,ruleId:log.rule.id,ruleLevel:log.rule.level,
+    agent:log.agent.name,agentId:log.agent.id,detail:log.full_log,
+    groups:log.groups?log.groups.join(", "):"—",location:log.location,
+    compliance:log.compliance,mitre:log.mitre,data:log.data,
+    wazuh_id:log.wazuh_id,decoder:log.decoder?log.decoder.name:"—",
+    raw:JSON.stringify({timestamp:log.timestamp,rule:{level:log.rule.level,description:log.rule.description,id:log.rule.id},agent:log.agent,manager:log.manager,decoder:log.decoder,location:log.location,full_log:log.full_log,...(log.data?{data:log.data}:{}),...(log.mitre?{mitre:log.mitre}:{})},null,2),
+    isReal:true,
+  };
+}
+
+const SIM_TYPES=["Brute Force","SSH Login Attempt","Port Scan Detected","File Integrity Alert","Privilege Escalation"];
+let simId=100;
+function generateSimAlert(){
+  const type=SIM_TYPES[Math.floor(Math.random()*SIM_TYPES.length)];
+  const level=Math.floor(Math.random()*8+1);
+  const sev=levelToSeverity(level);
+  const src=["192.168.1.","10.0.0.","172.16.4."][Math.floor(Math.random()*3)]+Math.floor(Math.random()*254+1);
+  simId++;
+  return{
+    id:simId,type,severity:sev,src,dst:"eram-VirtualBox",time:now(),
+    timestamp:new Date().toISOString(),ruleId:String(Math.floor(Math.random()*9000+1000)),
+    ruleLevel:level,agent:"eram-VirtualBox",agentId:"000",
+    detail:`Simulated: ${type} detected on eram-VirtualBox.`,
+    groups:"syslog",location:"journald",compliance:{nist:"AU.6"},
+    mitre:null,data:null,wazuh_id:`sim-${simId}`,decoder:"ossec",
+    raw:`{\n  "timestamp": "${new Date().toISOString()}",\n  "rule": { "level": ${level}, "description": "${type}" },\n  "agent": { "name": "eram-VirtualBox" }\n}`,
+    isReal:false,
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let alerts=[...REAL_LOGS].reverse().map((l,i)=>logToAlert(l,i));
+let selectedAlert=null;
+
+// ═══════════════════════════════════════════════════════════
+// CLOCK
+// ═══════════════════════════════════════════════════════════
+function updateClock(){document.getElementById('clock').textContent='UTC '+now();}
+setInterval(updateClock,1000);updateClock();
+
+// ═══════════════════════════════════════════════════════════
+// ALERTS RENDER
+// ═══════════════════════════════════════════════════════════
+function renderAlerts(){
+  const list=document.getElementById('alerts-list');
+  list.innerHTML='';
+  alerts.forEach(a=>{
+    const sc=sevColor(a.severity);
+    const row=document.createElement('div');
+    row.className='alert-row'+(a.id===selectedAlert?.id?' selected':'')+(a.isReal?' real-log':'');
+    row.innerHTML=`
+      <div class="sev-badge" style="color:${sc};border-color:${sc}">${a.severity}</div>
+      <div class="alert-desc" title="${a.type}">${a.type}</div>
+      <div class="alert-src">${a.agent}</div>
+      <div class="alert-dim">${a.ruleId}</div>
+      <div class="alert-dim">${a.time}</div>
+    `;
+    row.addEventListener('click',()=>{selectedAlert=a;renderAlerts();renderDetail();});
+    list.appendChild(row);
+  });
+  // badge
+  const crit=alerts.filter(a=>a.severity==='CRITICAL').length;
+  document.getElementById('crit-badge').textContent=crit||'';
+  document.getElementById('kpi-alerts').textContent=alerts.length;
+  document.getElementById('kpi-alerts-sub').textContent=`${crit} critical`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// DETAIL RENDER
+// ═══════════════════════════════════════════════════════════
+function renderDetail(){
+  const empty=document.getElementById('detail-empty');
+  const panel=document.getElementById('detail-panel');
+  if(!selectedAlert){empty.style.display='flex';panel.style.display='none';return;}
+  empty.style.display='none';panel.style.display='flex';
+  const a=selectedAlert;
+  const sc=sevColor(a.severity);
+  const tsStr=a.timestamp?new Date(a.timestamp).toLocaleString("en-US",{hour12:false}):'—';
+  const fields=[
+    ["RULE ID",a.ruleId||'—'],["RULE LEVEL",`Level ${a.ruleLevel}`],
+    ["AGENT",`${a.agent} (ID:${a.agentId||'000'})`],["DECODER",a.decoder||'—'],
+    ["SOURCE",a.src],["DESTINATION",a.dst],
+    ["LOCATION",a.location||'—'],["EVENT ID",a.wazuh_id||'—'],
+    ["TIMESTAMP",tsStr],["GROUPS",a.groups||'—'],
+  ];
+  let mitrHtml='';
+  if(a.mitre){
+    mitrHtml=`<div class="mitre-block">
+      <div class="mitre-label">MITRE ATT&CK</div>
+      <div class="mitre-grid">
+        <div><div class="mitre-key">TECHNIQUE ID</div><div class="mitre-val">${a.mitre.id}</div></div>
+        <div><div class="mitre-key">TECHNIQUE</div><div class="mitre-val">${a.mitre.technique}</div></div>
+        <div style="grid-column:1/-1"><div class="mitre-key">TACTIC(S)</div><div class="mitre-val">${a.mitre.tactic}</div></div>
+      </div></div>`;
+  }
+  let compHtml='';
+  if(a.compliance){
+    const tags=Object.entries(a.compliance).map(([k,v])=>`<div class="comp-tag"><span>${k.toUpperCase()}: </span>${v}</div>`).join('');
+    compHtml=`<div class="compliance-block"><div class="compliance-label">COMPLIANCE FRAMEWORKS</div><div class="compliance-tags">${tags}</div></div>`;
+  }
+  panel.innerHTML=`
+    <div class="detail-header">
+      <div class="detail-title">${a.type.toUpperCase()}</div>
+      <div class="sev-badge" style="color:${sc};border-color:${sc}">${a.severity}</div>
+    </div>
+    <div class="detail-grid">${fields.map(([l,v])=>`<div class="detail-field"><div class="detail-field-label">${l}</div><div class="detail-field-value">${v}</div></div>`).join('')}</div>
+    ${mitrHtml}
+    ${compHtml}
+    <div>
+      <div class="section-label">FULL LOG</div>
+      <div class="detail-fulllog">${a.detail}</div>
+    </div>
+    <div>
+      <div class="section-label">RAW JSON</div>
+      <div class="detail-raw">${a.raw.replace(/</g,'&lt;')}</div>
+    </div>
+    <div class="btn-row">
+      <button class="action-btn" style="border-color:${C.red};color:${C.red}">Block IP</button>
+      <button class="action-btn" style="border-color:${C.yellow};color:${C.yellow}">Escalate</button>
+      <button class="action-btn" style="border-color:${C.green};color:${C.green}">Resolve</button>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════
+// INCIDENTS TABLE
+// ═══════════════════════════════════════════════════════════
+function renderIncidents(){
+  const tbody=document.getElementById('incidents-body');
+  tbody.innerHTML='';
+  REAL_LOGS.forEach((log,i)=>{
+    const sev=levelToSeverity(log.rule.level);
+    const sc=sevColor(sev);
+    const ts=new Date(log.timestamp);
+    const tsStr=ts.toLocaleString("en-PK",{hour12:false,timeZone:"Asia/Karachi"});
+    const groups=log.groups.map(g=>`<span class="group-tag">${g}</span>`).join('');
+    const tr=document.createElement('tr');
+    tr.style.background=i%2===0?'transparent':'rgba(17,27,48,0.4)';
+    tr.innerHTML=`
+      <td style="color:var(--textDim);white-space:nowrap;font-size:9px">${tsStr}</td>
+      <td style="color:var(--accent);white-space:nowrap">${log.rule.id}</td>
+      <td style="text-align:center"><span class="level-badge" style="color:${sc};border-color:${sc}60;background:${sc}12">${log.rule.level}</span></td>
+      <td><span style="color:${sc};font-size:9px;font-weight:700;letter-spacing:1px">${sev}</span></td>
+      <td style="color:var(--text);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${log.rule.description}">${log.rule.description}</td>
+      <td style="color:var(--textDim);white-space:nowrap;font-size:9px">${log.agent.name} <span style="color:var(--muted)">(${log.agent.id})</span></td>
+      <td style="color:var(--textDim);font-size:9px">${log.decoder.name}</td>
+      <td>${groups}</td>
+    `;
+    tr.addEventListener('click',()=>{selectedAlert=logToAlert(log,200+i);renderAlerts();renderDetail();});
+    tr.addEventListener('mouseenter',()=>tr.style.background=C.accentGlow);
+    tr.addEventListener('mouseleave',()=>tr.style.background=i%2===0?'transparent':'rgba(17,27,48,0.4)');
+    tbody.appendChild(tr);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// ENDPOINTS
+// ═══════════════════════════════════════════════════════════
+function renderEndpoints(){
+  const list=document.getElementById('endpoint-list');
+  list.innerHTML='';
+  ENDPOINTS.forEach((ep,i)=>{
+    const sc=epStatusColor(ep.status);
+    const row=document.createElement('div');
+    row.className='endpoint-row';
+    if(i===0)row.style.cssText=`border:1px solid rgba(0,212,255,0.25);background:${C.accentGlow}`;
+    row.innerHTML=`
+      <div class="ep-dot" style="background:${sc};box-shadow:0 0 6px ${sc};animation:${ep.status==='ACTIVE'?'pulse 2s infinite':'none'}"></div>
+      <div class="ep-name">${ep.name}</div>
+      <div class="ep-meta">v${ep.version}</div>
+      <div class="ep-meta">${ep.meta}</div>
+      <div class="ep-badge" style="color:${sc};border-color:${sc}40;background:${ep.status==='ACTIVE'?C.greenGlow:ep.status==='WARNING'?'rgba(255,208,96,.08)':'transparent'}">${ep.status}</div>
+    `;
+    list.appendChild(row);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// NETWORK MAP SVG
+// ═══════════════════════════════════════════════════════════
+function renderNetwork(){
+  const svg=document.getElementById('network-svg');
+  svg.innerHTML='';
+  const nodeMap={};
+  NETWORK_NODES.forEach(n=>nodeMap[n.id]=n);
+  // edges
+  NETWORK_EDGES.forEach(([a,b])=>{
+    const na=nodeMap[a],nb=nodeMap[b];
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',na.x);line.setAttribute('y1',na.y);
+    line.setAttribute('x2',nb.x);line.setAttribute('y2',nb.y);
+    line.setAttribute('stroke',nb.alert?C.red:C.border);
+    line.setAttribute('stroke-width','0.4');
+    line.setAttribute('opacity','0.7');
+    if(nb.warn)line.setAttribute('stroke-dasharray','2,1');
+    svg.appendChild(line);
+  });
+  // nodes
+  NETWORK_NODES.forEach(n=>{
+    const color=n.type==='external'?C.red:n.alert?C.red:n.warn?C.yellow:n.type==='fw'?C.accent:C.green;
+    const r=n.type==='fw'?4.5:3;
+    const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+    if(n.alert||n.warn){
+      const ring=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      ring.setAttribute('cx',n.x);ring.setAttribute('cy',n.y);ring.setAttribute('r',r+1.5);
+      ring.setAttribute('fill','none');ring.setAttribute('stroke',color);ring.setAttribute('stroke-width','0.3');ring.setAttribute('opacity','0.4');
+      g.appendChild(ring);
+    }
+    const c1=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c1.setAttribute('cx',n.x);c1.setAttribute('cy',n.y);c1.setAttribute('r',r);
+    c1.setAttribute('fill',C.bgCard);c1.setAttribute('stroke',color);c1.setAttribute('stroke-width','0.8');
+    const c2=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    c2.setAttribute('cx',n.x);c2.setAttribute('cy',n.y);c2.setAttribute('r',n.type==='fw'?2:1.2);
+    c2.setAttribute('fill',color);c2.setAttribute('opacity','0.8');
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',n.x);t.setAttribute('y',n.y+7);t.setAttribute('text-anchor','middle');
+    t.setAttribute('fill',C.textDim);t.setAttribute('font-size','3.5');t.setAttribute('font-family',"'JetBrains Mono',monospace");
+    t.textContent=n.label;
+    g.appendChild(c1);g.appendChild(c2);g.appendChild(t);
+    svg.appendChild(g);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════════════════════
+function renderCharts(){
+  // Area chart
+  const aCtx=document.getElementById('areaChart').getContext('2d');
+  const makeGrad=(ctx,color)=>{const g=ctx.createLinearGradient(0,0,0,160);g.addColorStop(0,color+'50');g.addColorStop(1,color+'00');return g;};
+  new Chart(aCtx,{
+    type:'line',
+    data:{
+      labels:ATTACK_DATA.map(d=>d.t),
+      datasets:[
+        {label:'Brute Force',data:ATTACK_DATA.map(d=>d.bf),borderColor:C.red,backgroundColor:makeGrad(aCtx,C.red),fill:true,tension:.4,borderWidth:2,pointRadius:2,pointBackgroundColor:C.red},
+        {label:'SQLi',data:ATTACK_DATA.map(d=>d.sq),borderColor:C.purple,backgroundColor:makeGrad(aCtx,C.purple),fill:true,tension:.4,borderWidth:2,pointRadius:2,pointBackgroundColor:C.purple},
+        {label:'Phishing',data:ATTACK_DATA.map(d=>d.ph),borderColor:C.yellow,backgroundColor:makeGrad(aCtx,C.yellow),fill:true,tension:.4,borderWidth:2,pointRadius:2,pointBackgroundColor:C.yellow},
+      ]
+    },
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:800},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:C.bgCardAlt,borderColor:C.border,borderWidth:1,titleColor:C.textDim,bodyColor:C.text,titleFont:{family:"'JetBrains Mono',monospace",size:9},bodyFont:{family:"'JetBrains Mono',monospace",size:10}}},
+      scales:{
+        x:{grid:{color:C.border+'40'},ticks:{color:C.textDim,font:{family:"'JetBrains Mono',monospace",size:9}}},
+        y:{grid:{color:C.border+'40'},ticks:{color:C.textDim,font:{family:"'JetBrains Mono',monospace",size:9}}},
+      }
+    }
+  });
+
+  // Pie chart
+  const pCtx=document.getElementById('pieChart').getContext('2d');
+  new Chart(pCtx,{
+    type:'doughnut',
+    data:{
+      labels:PIE_DATA.map(d=>d.name),
+      datasets:[{data:PIE_DATA.map(d=>d.value),backgroundColor:PIE_DATA.map(d=>d.color),borderWidth:0,hoverOffset:4}]
+    },
+    options:{
+      responsive:false,cutout:'58%',animation:{duration:900},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:C.bgCardAlt,borderColor:C.border,borderWidth:1,titleColor:C.textDim,bodyColor:C.text,titleFont:{family:"'JetBrains Mono',monospace",size:9},bodyFont:{family:"'JetBrains Mono',monospace",size:10}}}
+    }
+  });
+  // Pie legend
+  const leg=document.getElementById('pie-legend');
+  leg.innerHTML=PIE_DATA.map(d=>`<div class="pie-legend-item"><div class="pie-dot" style="background:${d.color}"></div><span>${d.name}</span><span class="pie-val">${d.value}%</span></div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// LIVE ALERT STREAM
+// ═══════════════════════════════════════════════════════════
+function scheduleSimAlert(){
+  const delay=3000+Math.random()*4000;
+  setTimeout(()=>{
+    const a=generateSimAlert();
+    alerts.unshift(a);
+    if(alerts.length>60)alerts.pop();
+    renderAlerts();
+    scheduleSimAlert();
+  },delay);
+}
+
+// ═══════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════
+document.querySelectorAll('.nav-item').forEach(item=>{
+  item.addEventListener('click',()=>{
+    document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+    item.classList.add('active');
+    const nav=item.dataset.nav;
+    const titles={overview:'SECURITY OVERVIEW',incidents:'INCIDENT MANAGEMENT',network:'NETWORK TOPOLOGY',endpoints:'ENDPOINT STATUS',rules:'DETECTION RULES'};
+    document.querySelector('.topbar-title').textContent=titles[nav]||'SECURITY OVERVIEW';
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+renderAlerts();
+renderDetail();
+renderIncidents();
+renderEndpoints();
+renderNetwork();
+renderCharts();
+scheduleSimAlert();
+</script>
+</body>
+</html>
